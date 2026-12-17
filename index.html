@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="sw">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#09070f"><meta name="description" content="IMMA — sehemu moja ya mawasiliano na jamii.">
+  <title>IMMA — Connect beyond limits</title>
+  <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="assets/imma-mark.svg" type="image/svg+xml"><link rel="stylesheet" href="styles.css?v=17">
+</head>
+<body>
+  <section id="auth-screen" class="auth-screen" aria-live="polite">
+    <div class="auth-card">
+      <div class="auth-brand"><span class="brand-mark">i</span><span>IMMA</span></div>
+      <p class="auth-kicker">CONNECT BEYOND LIMITS</p>
+      <h1 id="auth-title">Karibu tena</h1>
+      <p id="auth-description" class="auth-description">Ingia kwenye akaunti yako ya IMMA.</p>
+      <form id="auth-form">
+        <div class="form-row" id="auth-name-row" hidden><label for="auth-name">Jina la kuonyesha (si lazima)</label><input id="auth-name" autocomplete="name" maxlength="60" placeholder="Jina lako"></div>
+        <div class="form-row"><label for="auth-email">Barua pepe</label><input id="auth-email" type="email" autocomplete="email" required placeholder="mfano@email.com"></div>
+        <div class="form-row" id="auth-password-row"><label for="auth-password">Password</label><input id="auth-password" type="password" autocomplete="current-password" minlength="8" required placeholder="Angalau herufi 8"></div>
+        <div class="form-row" id="auth-confirm-row" hidden><label for="auth-confirm">Rudia password</label><input id="auth-confirm" type="password" autocomplete="new-password" minlength="8" placeholder="Rudia password"></div>
+        <button id="auth-submit" class="btn btn-primary auth-submit" type="submit">Ingia</button>
+      </form>
+      <p id="auth-message" class="auth-message" role="status"></p>
+      <div class="auth-links"><button type="button" id="auth-toggle">Tengeneza akaunti mpya</button><button type="button" id="auth-forgot">Umesahau password?</button></div>
+      <p class="auth-footnote">Kwa sasa usajili wa IMMA unatumia Email. Usajili wa namba ya simu utaongezwa baadaye.</p>
+    </div>
+  </section>
+  <div class="app-shell" id="imma-app" hidden>
+    <aside class="sidebar">
+      <a class="brand" href="#chats" aria-label="IMMA home"><span class="brand-mark">i</span><span>IMMA</span></a>
+      <div class="profile-mini"><div class="avatar avatar-me">IM</div><div><b>Isack</b><small>Personal account</small></div><button class="icon-btn" data-action="profile" aria-label="Profile">⌄</button></div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <button class="nav-item active" data-tab="chats"><span>◉</span> Chats <i class="nav-count">3</i></button>
+        <button class="nav-item" data-tab="updates"><span>◈</span> Updates</button>
+        <button class="nav-item" data-tab="calls"><span>⌕</span> Calls</button>
+        <button class="nav-item" data-tab="story"><span>◎</span> Story</button>
+        <button class="nav-item" type="button" disabled title="Itapatikana kwenye awamu ijayo"><span>✳</span> AI (baadaye)</button>
+      </nav>
+      <div class="sidebar-bottom"><div class="online-indicator"></div><span>V17 · Communication foundation</span><button class="icon-btn" data-action="settings" aria-label="Settings">⚙</button></div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar"><div class="mobile-brand"><span class="brand-mark">i</span> IMMA</div><div class="breadcrumbs"><span id="crumb-main">Chats</span><span class="crumb-sep">/</span><b id="crumb-sub">All messages</b></div><div class="top-actions"><button class="icon-btn" data-action="help-guide" aria-label="User manual" title="User manual">?</button><button class="icon-btn" data-action="search" aria-label="Search">⌕</button><button class="icon-btn" data-action="notifications" aria-label="Notifications">♧<i class="tiny-dot"></i></button><button class="avatar avatar-small avatar-me" data-action="profile" aria-label="Profile">IM</button><button class="icon-btn" id="auth-signout" type="button" title="Toka kwenye akaunti" aria-label="Toka">⇥</button></div></header>
+      <div id="view" class="view" aria-live="polite"></div>
+    </main>
+  </div>
+  <nav class="mobile-nav" aria-label="Mobile navigation">
+    <button class="active" data-tab="chats"><span>◉</span><small>Chats</small></button><button data-tab="updates"><span>◈</span><small>Updates</small></button><button data-tab="calls"><span>⌕</span><small>Calls</small></button><button data-tab="story"><span>◎</span><small>Story</small></button><button type="button" disabled title="Itapatikana kwenye awamu ijayo"><span>✳</span><small>AI baadaye</small></button>
+  </nav>
+  <div id="toast" class="toast" role="status"></div>
+  <div id="modal-root"></div>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js?v=17"></script>
+  <script src="auth.js?v=17" defer></script>
+  <script src="imma-data.js?v=17" defer></script>
+  <script src="app.js?v=17" defer></script>
+</body></html>
