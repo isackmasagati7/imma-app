@@ -22,12 +22,12 @@ state.statuses ||= [];
 state.statuses = state.statuses.filter(item => !item.expiresAt || item.expiresAt > Date.now());
 let activeTab='chats', activeChat='ai', activeSection='feed', callMode='voice';
 let voiceRecorder=null, voiceStream=null, voiceChunks=[], replyDraft=null;
-let remoteChatIds=new Set(), remoteMessagesChannel=null, remoteChatsLoaded=false, remoteStatusesChannel=null;
+let remoteChatIds=new Set(), remoteMessagesChannel=null, remoteChatsLoaded=false, remoteStatusesChannel=null, remoteStoriesChannel=null, remoteStories=[];
 const fmtTime=(v)=>{try{return new Date(v).toLocaleTimeString('sw-TZ',{hour:'2-digit',minute:'2-digit'});}catch{return ''}};
 function mapRemoteMessage(m){return {id:m.id,mine:m.sender_id===window.__immaUserId,text:m.body||'',time:fmtTime(m.created_at),remote:true,mediaPath:m.media_path,type:m.message_type};}
 async function loadRemoteChats(){if(!window.IMMA_DATA)return;try{const rows=await window.IMMA_DATA.listChats();const chats=rows.map(r=>r.imma_chats).filter(Boolean).map(c=>({id:c.id,name:c.title||(c.chat_type==='group'?'IMMA Group':'Mazungumzo'),initial:(c.title||'IM').slice(0,2).toUpperCase(),preview:'Mazungumzo ya IMMA',time:'',messages:[],remote:true,chatType:c.chat_type}));remoteChatIds=new Set(chats.map(c=>c.id));state.chats=[state.chats.find(c=>c.id==='ai'),...chats].filter(Boolean);remoteChatsLoaded=true;if(activeChat==='ai'&&chats.length)activeChat=chats[0].id;render();if(activeChat!=='ai')await loadRemoteMessages(activeChat);}catch(err){console.error(err);toast('Imeshindikana kupakia chats kutoka Supabase: '+(err.message||''));}}
 async function loadRemoteMessages(chatId){const c=state.chats.find(x=>x.id===chatId);if(!c||!c.remote)return;try{const rows=await window.IMMA_DATA.listMessages(chatId);c.messages=rows.map(mapRemoteMessage);c.preview=c.messages.at(-1)?.text||'Hakuna ujumbe bado';render();if(remoteMessagesChannel)window.IMMA_DATA.removeChannel(remoteMessagesChannel);remoteMessagesChannel=window.IMMA_DATA.subscribeMessages(chatId,m=>{const target=state.chats.find(x=>x.id===chatId);if(!target)return;if(target.messages.some(existing=>existing.id===m.id))return;target.messages.push(mapRemoteMessage(m));target.preview=m.body||'Media';if(activeChat===chatId)render();});}catch(err){toast('Imeshindikana kupakia ujumbe: '+(err.message||''));}}
-window.addEventListener('imma:authenticated',e=>{window.__immaUserId=e.detail?.user?.id;loadRemoteChats();loadRemoteStatuses();});
+window.addEventListener('imma:authenticated',e=>{window.__immaUserId=e.detail?.user?.id;loadRemoteChats();loadRemoteStatuses();loadRemoteStories();});
 function persist(){localStorage.setItem('imma-demo-state',JSON.stringify(state,(key,value)=>key==='audioUrl'?undefined:value));}
 function toast(msg){const el=$('#toast');el.textContent=msg;el.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove('show'),2600);}
 function heading(title,sub,action=''){return `<div class="page-heading"><div><div class="eyebrow">IMMA / ${esc(title)}</div><h1>${esc(title)}</h1><p>${esc(sub)}</p></div>${action}</div>`;}
@@ -53,7 +53,7 @@ function openUserGuide(){
  root.innerHTML=`<div class="modal-backdrop guide-backdrop" data-action="close-modal"><section class="modal guide-modal" role="dialog" aria-modal="true" aria-label="IMMA User Manual"><div class="guide-head"><div><div class="eyebrow">IMMA / HELP CENTER</div><h2>IMMA User Manual</h2><p class="muted small">Mwongozo wa mtumiaji wa kawaida</p></div><button class="icon-btn" data-action="close-modal" aria-label="Close">×</button></div><input class="guide-search" id="guide-search" placeholder="Tafuta feature, button au option..." aria-label="Tafuta mwongozo"><div class="guide-categories" id="guide-categories"></div><div class="guide-content" id="guide-content"></div></section></div>`;
  const cats=['Zote',...new Set(userGuide.map(x=>x.cat))];let chosen='Zote';
  const draw=()=>{const q=$('#guide-search').value.trim().toLowerCase();$('#guide-categories').innerHTML=cats.map(c=>`<button class="guide-chip ${chosen===c?'active':''}" data-guide-cat="${esc(c)}">${esc(c)}</button>`).join('');const list=userGuide.filter(a=>(chosen==='Zote'||a.cat===chosen)&&(!q||[a.title,a.summary,a.cat,...a.steps,...Object.keys(a.options||{})].join(' ').toLowerCase().includes(q)));$('#guide-content').innerHTML=list.length?list.map((a,i)=>`<article class="guide-article"><button class="guide-article-toggle" data-guide-open="${userGuide.indexOf(a)}"><span><b>${esc(a.title)}</b><small>${esc(a.cat)} · ${esc(a.summary)}</small></span><span>＋</span></button><div class="guide-article-body" id="guide-body-${userGuide.indexOf(a)}" hidden><ol>${a.steps.map(s=>`<li>${esc(s)}</li>`).join('')}</ol>${Object.keys(a.options||{}).length?`<h4>Maana ya options</h4>${Object.entries(a.options).map(([k,v])=>`<p><b>${esc(k)}:</b> ${esc(v)}</p>`).join('')}`:''}</div></article>`).join(''):'<p class="muted">Hakuna mwongozo uliopatikana. Jaribu maneno mengine.</p>';};
- draw();$('#guide-search').addEventListener('input',draw);$('#guide-categories').addEventListener('click',e=>{const b=e.target.closest('[data-guide-cat]');if(b){chosen=b.dataset.guideCat;draw();}});$('#guide-content').addEventListener('click',e=>{const b=e.target.closest('[data-guide-open]');if(b){const body=$('#guide-body-'+b.dataset.guideOpen);body.hidden=!body.hidden;b.querySelector('span:last-child').textContent=body.hidden?'＋':'−';}});$('.guide-modal').addEventListener('click',e=>e.stopPropagation());$('#guide-search').focus();
+ draw();$('#guide-search').addEventListener('input',draw);$('#guide-categories').addEventListener('click',e=>{const b=e.target.closest('[data-guide-cat]');if(b){chosen=b.dataset.guideCat;draw();}});$('#guide-content').addEventListener('click',e=>{const b=e.target.closest('[data-guide-open]');if(b){const body=$('#guide-body-'+b.dataset.guideOpen);body.hidden=!body.hidden;b.querySelector('span:last-child').textContent=body.hidden?'＋':'−';}});$('.guide-modal').addEventListener('click',e=>e.stopPropagation());const guideEscape=e=>{if(e.key==='Escape'&&root.firstElementChild){root.innerHTML='';document.removeEventListener('keydown',guideEscape);}};const closeGuide=()=>{root.innerHTML='';document.removeEventListener('keydown',guideEscape);};const guideBackdrop=$('.guide-backdrop');guideBackdrop.addEventListener('click',e=>{if(e.target===guideBackdrop)closeGuide();});$$('button[data-action="close-modal"]',root).forEach(button=>button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();closeGuide();}));document.addEventListener('keydown',guideEscape);$('#guide-search').focus();
 }
 
 function render(){const view=$('#view');({chats:renderChats,updates:renderUpdates,calls:renderCalls,story:renderStory,ai:renderAI}[activeTab]||renderChats)(view);}
@@ -62,89 +62,256 @@ function renderChats(view){const chat=state.chats.find(c=>c.id===activeChat)||st
 
 function renderUpdates(view){state.statuses=(state.statuses||[]).filter(item=>!item.expiresAt||item.expiresAt>Date.now());view.innerHTML=heading('Updates','Shiriki mawazo, picha, video na matangazo na watu wako.','<button class="btn btn-primary" data-action="new-post">＋ Create update</button>')+`<div class="story-strip"><button class="story-bubble" data-action="new-status"><div class="story-ring add"><div class="avatar">＋</div></div>My status</button>${['Amina','John','IMMA Team','Neema','David'].map((n,i)=>`<button class="story-bubble" data-action="view-status" data-name="${n}"><div class="story-ring"><div class="avatar">${n.slice(0,2).toUpperCase()}</div></div>${n}</button>`).join('')}</div><div class="section-tabs"><button class="section-tab ${activeSection==='feed'?'active':''}" data-section="feed">For you</button><button class="section-tab ${activeSection==='following'?'active':''}" data-section="following">Following</button><button class="section-tab ${activeSection==='saved'?'active':''}" data-section="saved">Saved</button><button class="section-tab ${activeSection==='status'?'active':''}" data-section="status">Status</button></div><div class="grid two-col"><div class="grid">${activeSection==='status'?`<div class="card"><h2>Status za marafiki</h2><p class="muted">Status huisha kulingana na muda uliochagua: saa 24, 36, 48, 60 au 72.</p><button class="btn btn-primary" data-action="new-status">＋ Weka Status</button>${state.statuses.map(st=>`<div class="status-item"><b>${st.type==='audio'?'<span class="status-type-icon audio"><svg viewBox="0 0 24 24"><path d="M3 13v-1a9 9 0 0 1 18 0v1"/><rect x="3" y="12" width="4" height="8" rx="2"/><rect x="17" y="12" width="4" height="8" rx="2"/></svg></span> Audio Status':st.type==='media-audio'?'<span class="status-type-icon media"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="14" height="16" rx="2"/><circle cx="8" cy="9" r="1.5"/><path d="m5 17 4-4 3 3 2-2 3 3M19 8l3-2v12l-3-2"/></svg></span> Picha/Video + Audio':'<span class="status-type-icon record"><svg viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v4"/></svg></span> Voice Recording'}</b><p>${esc(st.text||'Hakuna maelezo')}</p><small class="muted">${esc(st.audience)} · Huisha baada ya saa ${st.expiryHours}${st.mediaName?' · '+esc(st.mediaName):''}${st.audioName?' · '+esc(st.audioName):''}</small>${st.mediaUrl?`<div class="status-media-preview">${st.mediaUrl.match(/\.(mp4|webm|mov)(\?|$)/i)?`<video controls playsinline src="${esc(st.mediaUrl)}"></video>`:`<img src="${esc(st.mediaUrl)}" alt="Status media">`}</div>`:''}${st.audioUrl?`<audio controls src="${esc(st.audioUrl)}"></audio>`:''}</div>`).join('')}</div>`:state.posts.map(p=>`<article class="card feed-card"><div class="feed-top"><div class="avatar">${esc(p.initial)}</div><div><b>${esc(p.name)}</b><small>${esc(p.time)} · Public</small></div><button class="icon-btn" style="margin-left:auto" data-action="post-more" data-id="${p.id}">⋯</button></div>${p.art?'<div class="feed-art">IMMA COMMUNITY</div>':''}<div class="feed-body">${esc(p.text)}</div><div class="feed-actions"><button class="text-action" data-action="like" data-id="${p.id}">♡ ${p.likes} Like</button><button class="text-action" data-action="comment" data-id="${p.id}">▢ ${p.comments} Comment</button><button class="text-action" data-action="share" data-id="${p.id}">↗ Share</button><button class="text-action" data-action="save" data-id="${p.id}">⌑ Save</button></div></article>`).join('')}</div><aside class="grid"><div class="card"><div class="card-head"><h2>Trending communities</h2><span class="pill">Explore</span></div>${['Technology Tanzania','Business Network TZ','Students & Learning'].map((x,i)=>`<div class="list-row"><div class="avatar">${['⌘','▣','✎'][i]}</div><div class="row-info"><b>${x}</b><small>${[2400,1800,960][i].toLocaleString()} members</small></div><button class="btn btn-sm btn-soft" data-action="join-community" data-name="${x}">Join</button></div>`).join('')}</div><div class="card"><h2>Audience settings</h2><p class="muted small">Chagua nani anaweza kuona kila unachochapisha.</p><div class="form-row"><select id="audience" aria-label="Audience settings"><option>Everyone</option><option>Followers</option><option>Contacts</option><option>Selected people</option><option>Only me</option></select></div><span class="pill green">Privacy controls enabled</span></div></aside></div>`;}
 function renderCalls(view){view.innerHTML=heading('Calls','Piga au pokea simu za sauti na video.','<button class="btn btn-primary" data-action="start-call">＋ New call</button>')+`<div class="grid two-col"><div class="grid"><div class="grid three-col"><div class="card stat-card"><div class="stat-label">All calls</div><div class="stat-value">${state.calls.length}</div><div class="stat-foot">Call history</div></div><div class="card stat-card"><div class="stat-label">Voice calls</div><div class="stat-value">1</div><div class="stat-foot">Available in app</div></div><div class="card stat-card"><div class="stat-label">Video calls</div><div class="stat-value">1</div><div class="stat-foot">Available in app</div></div></div><div class="card"><div class="card-head"><h2>Recent calls</h2><button class="btn btn-sm" data-action="clear-calls">Clear history</button></div>${state.calls.map(c=>`<div class="list-row"><div class="avatar">${c.initial}</div><div class="row-info"><b>${c.name}</b><small>${c.type} · ${c.time}</small></div><button class="icon-btn action-icon-btn" data-action="call-again" data-name="${c.name}" aria-label="Piga simu ya sauti kwa ${esc(c.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.8 9.1 3a1.5 1.5 0 0 1 1.8.8l1.2 2.8a1.5 1.5 0 0 1-.4 1.7l-1.5 1.2a14 14 0 0 0 4.3 4.3l1.2-1.5a1.5 1.5 0 0 1 1.7-.4l2.8 1.2a1.5 1.5 0 0 1 .8 1.8l-.8 2.5a2 2 0 0 1-2 1.4A16.5 16.5 0 0 1 4.9 5.8a2 2 0 0 1 1.7-2Z"/></svg></button><button class="icon-btn action-icon-btn" data-action="video-again" data-name="${c.name}" aria-label="Piga video call kwa ${esc(c.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 10 6-3v10l-6-3z"/></svg></button></div>`).join('')||'<div class="empty-state">Hakuna simu bado.</div>'}</div></div><aside class="card"><div class="eyebrow">GROUP CALLS</div><h2>Connect your group</h2><p class="muted">Group voice na video calls zimepangwa kusaidia hadi washiriki 50, ikiwemo aliyeanzisha simu.</p><div class="call-card"><div class="avatar call-avatar">👥</div><b>Group call</b><p class="muted small">Create a room and invite your people.</p><div class="call-controls"><button class="call-control action-icon-btn" data-action="group-voice" aria-label="Anzisha group voice call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 3.8 9.1 3a1.5 1.5 0 0 1 1.8.8l1.2 2.8a1.5 1.5 0 0 1-.4 1.7l-1.5 1.2a14 14 0 0 0 4.3 4.3l1.2-1.5a1.5 1.5 0 0 1 1.7-.4l2.8 1.2a1.5 1.5 0 0 1 .8 1.8l-.8 2.5a2 2 0 0 1-2 1.4A16.5 16.5 0 0 1 4.9 5.8a2 2 0 0 1 1.7-2Z"/></svg></button><button class="call-control action-icon-btn" data-action="group-video" aria-label="Anzisha group video call"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="12" height="12" rx="2.5"/><path d="m15 10 6-3v10l-6-3z"/></svg></button></div></div><span class="pill orange">Demo mode · Live media server haijaunganishwa</span></aside></div>`;}
-function renderStory(view){view.innerHTML=heading('Story','Shiriki hadithi na matukio yako.','<button class="btn btn-primary" data-action="new-story">＋ Create story</button>')+`<div class="card"><div class="eyebrow">STORY</div><h2>Hadithi zako</h2><p class="muted">Tengeneza na ushiriki hadithi na watu wanaoweza kuziona kulingana na mipangilio ya faragha ya akaunti yako.</p><button class="btn btn-primary" data-action="new-story">Create story</button></div><div class="card" style="margin-top:16px"><h2>Faragha ya Story</h2><p class="small muted">Audience na muda wa kuonekana hudhibitiwa wakati wa kuchapisha. Vipengele vya biashara, matangazo na mapato vimeahirishwa.</p></div>`;}
+function renderStory(view){
+ const cards=remoteStories.length?remoteStories.map(st=>{
+   const mine=st.author_id===window.__immaUserId;
+   const isVideo=/\.(mp4|webm|mov|m4v)(\?|$)/i.test(st.media_path||'');
+   const media=st.media_url?(isVideo?`<video controls playsinline preload="metadata" src="${esc(st.media_url)}"></video>`:`<img loading="lazy" src="${esc(st.media_url)}" alt="Story media">`):'';
+   return `<article class="card story-post-card"><div class="feed-top"><div class="avatar">${mine?'ME':'IM'}</div><div><b>${mine?'Story yako':'Story ya mtumiaji wa IMMA'}</b><small>${esc(fmtTime(st.created_at))} · ${esc(st.audience||'followers')}</small></div></div>${st.body?`<p class="feed-body">${esc(st.body)}</p>`:''}${media?`<div class="status-media-preview">${media}</div>`:''}${st.audio_url?`<audio controls preload="metadata" src="${esc(st.audio_url)}"></audio>`:''}<p class="small muted">Story huisha baada ya saa 24.</p></article>`;
+ }).join(''):'<div class="card"><h2>Hakuna Story zilizochapishwa bado</h2><p class="muted">Tengeneza Story yako kwa maandishi, audio, picha/video pamoja na audio, au kurekodi sauti moja kwa moja.</p></div>';
+ view.innerHTML=heading('Story','Shiriki hadithi, picha, video na sauti zako.','<button class="btn btn-primary" data-action="new-story">＋ Create story</button>')+`<div class="card"><div class="eyebrow">STORY</div><h2>Hadithi zako na za jamii</h2><p class="muted">Story huonekana kwa hadhira uliyochagua na huisha baada ya saa 24.</p><button class="btn btn-primary" data-action="new-story">＋ Tengeneza Story</button></div><div class="grid" style="margin-top:16px">${cards}</div><div class="card" style="margin-top:16px"><h2>Faragha ya Story</h2><p class="small muted">Chagua Everyone, Followers au Only me wakati wa kuchapisha.</p></div>`;
+}
 function renderAI(view){view.innerHTML=heading('IMMA AI','Msaidizi wako wa lugha nyingi, ubunifu na kazi.','<span class="pill green">Automatic model selection</span>')+`<div class="grid two-col"><section class="ai-hero"><div class="ai-orb">✳</div><div class="eyebrow">YOUR INTELLIGENT COMPANION</div><h2>Habari! Nikusaidie nini leo?</h2><p>Uliza swali, tafsiri, andika maudhui au panga wazo lako. Hii ni interface ya majaribio; AI provider halisi itaunganishwa baada ya kuweka API credentials.</p><div class="prompt-chips"><button class="prompt-chip" data-prompt="Nisaidie kuandika business plan">✎ Business plan</button><button class="prompt-chip" data-prompt="Nifundishe HTML kwa hatua rahisi">⌘ Learn coding</button><button class="prompt-chip" data-prompt="Tafsiri sentensi hii kwa Kiingereza">⇄ Translation</button></div><form class="ai-input" id="ai-form"><textarea id="ai-prompt" placeholder="Andika ujumbe wako hapa..." aria-label="Prompt"></textarea><button class="btn btn-primary" type="submit">Tuma kwa IMMA AI ➤</button></form><div id="ai-response"></div></section><aside class="grid"><div class="card"><div class="card-head"><h2>AI Tools</h2><span class="pill">8 tools</span></div>${[['✎','AI Writing'],['▧','Image Generation'],['✧','Image Editing'],['▤','Document Creation'],['⌘','AI Coding'],['⌕','Web Research'],['◉','Learning Assistant'],['♫','Voice Assistant']].map(x=>`<div class="list-row"><span style="font-size:18px;color:#d4a1ff">${x[0]}</span><div class="row-info"><b>${x[1]}</b><small>Open tool workspace</small></div><button class="icon-btn" data-action="ai-tool" data-name="${x[1]}">›</button></div>`).join('')}</div><div class="card"><h2>AI usage</h2><div class="list-row"><div class="row-info"><b>Free plan</b><small>Demo account</small></div><span class="pill">Active</span></div><p class="muted small">Automatic provider routing will select the suitable available model based on task, quality, latency, privacy and cost.</p></div></aside></div>`;}
-function showModal(title,body,submitLabel='Save',onSubmit=()=>{}){const root=$('#modal-root');root.innerHTML=`<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${body}<div class="modal-actions"><button class="btn" data-action="close-modal">Cancel</button><button class="btn btn-primary" id="modal-submit">${esc(submitLabel)}</button></div></section></div>`;$('#modal-submit').onclick=async()=>{const result=await onSubmit();if(result!==false)root.innerHTML='';};$('.modal',root).addEventListener('click',e=>e.stopPropagation());}
-function openStatusComposer(){
- let recordedBlob=null, recordedUrl=null, recorder=null, stream=null, chunks=[];
- const body=`<p class="muted small">Chagua aina ya Status. Itahifadhiwa kwenye akaunti yako ya IMMA kupitia Supabase.</p>
- <div class="status-mode-grid" role="group" aria-label="Chagua aina ya Status">
- <button type="button" class="status-mode active" data-status-mode="text"><span class="status-mode-icon">✎</span><b>Text</b><small>Andika ujumbe</small></button>
- <button type="button" class="status-mode" data-status-mode="audio"><span class="status-mode-icon">♫</span><b>Audio tu</b><small>Pakia audio</small></button>
- <button type="button" class="status-mode" data-status-mode="media-audio"><span class="status-mode-icon">▧</span><b>Picha/Video + Audio</b><small>Chagua media na sauti</small></button>
- <button type="button" class="status-mode" data-status-mode="record"><span class="status-mode-icon">●</span><b>Rekodi sauti</b><small>Rekodi moja kwa moja</small></button>
+function showModal(title,body,submitLabel='Save',onSubmit=()=>{},onClose=()=>{}){
+ const root=$('#modal-root');
+ let closing=false,submitting=false;
+ const close=()=>{
+   if(closing)return;
+   closing=true;
+   try{onClose?.();}catch(err){console.warn('Modal cleanup:',err);}
+   document.removeEventListener('keydown',onKeyDown);
+   root.innerHTML='';
+ };
+ const onKeyDown=e=>{if(e.key==='Escape'&&root.firstElementChild){e.preventDefault();close();}};
+ root.innerHTML=`<div class="modal-backdrop" data-action="close-modal"><section class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2>${body}<div class="modal-actions"><button type="button" class="btn" data-action="close-modal">Cancel</button><button type="button" class="btn btn-primary" id="modal-submit">${esc(submitLabel)}</button></div></section></div>`;
+ const backdrop=$('.modal-backdrop',root);
+ const modal=$('.modal',root);
+ // Let inner controls bubble to their delegated handlers; the backdrop closes only when it is the direct click target.
+ $$('button[data-action="close-modal"]',root).forEach(button=>button.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();close();}));
+ backdrop.addEventListener('click',e=>{if(e.target===backdrop)close();});
+ document.addEventListener('keydown',onKeyDown);
+ const submit=$('#modal-submit',root);
+ submit.addEventListener('click',async e=>{
+   e.preventDefault();
+   if(submitting||closing)return;
+   submitting=true;submit.disabled=true;
+   try{
+     const result=await onSubmit();
+     if(result!==false)close();
+   }catch(err){
+     console.error(err);
+     toast('Hatua haikukamilika: '+(err?.message||'Hitilafu isiyojulikana'));
+   }finally{
+     if(!closing&&submit.isConnected){submit.disabled=false;submitting=false;}
+   }
+ });
+ modal.querySelector('input:not([type="hidden"]),textarea,select,button')?.focus({preventScroll:true});
+ return {root,close};
+}
+function openMediaPostComposer(kind='status'){
+ const isStory=kind==='story';
+ let recordedBlob=null,recordedUrl=null,recorder=null,stream=null,chunks=[],closed=false;
+ const releaseStream=()=>{if(stream){stream.getTracks().forEach(track=>track.stop());stream=null;}};
+ const cleanup=()=>{
+   closed=true;
+   if(recorder&&recorder.state!=='inactive'){
+     recorder.onstop=null;
+     try{recorder.stop();}catch{}
+   }
+   releaseStream();
+   if(recordedUrl){URL.revokeObjectURL(recordedUrl);recordedUrl=null;}
+ };
+ const body=`<p class="muted small">Chagua aina ya ${isStory?'Story':'Status'}. Unaweza kutumia maandishi, faili la audio, picha/video pamoja na audio, au kurekodi sauti moja kwa moja.</p>
+ <div class="status-mode-grid" role="group" aria-label="Chagua aina ya ${isStory?'Story':'Status'}">
+ <button type="button" class="status-mode active" data-status-mode="text" aria-pressed="true"><span class="status-mode-icon">✎</span><b>Text</b><small>Andika ujumbe</small></button>
+ <button type="button" class="status-mode" data-status-mode="audio" aria-pressed="false"><span class="status-mode-icon">♫</span><b>Audio tu</b><small>Chagua audio kwenye simu</small></button>
+ <button type="button" class="status-mode" data-status-mode="media-audio" aria-pressed="false"><span class="status-mode-icon">▧</span><b>Picha/Video + Audio</b><small>Chagua media na audio</small></button>
+ <button type="button" class="status-mode" data-status-mode="record" aria-pressed="false"><span class="status-mode-icon">●</span><b>Rekodi sauti</b><small>Tumia microphone ya simu</small></button>
  </div><input id="status-type" type="hidden" value="text">
- <div class="form-row"><label for="status-text">Maelezo (hiari)</label><textarea id="status-text" placeholder="Andika maelezo ya Status..."></textarea></div>
+ <div class="form-row"><label for="status-text">Maelezo (hiari kwa media)</label><textarea id="status-text" placeholder="Andika maelezo yako..."></textarea></div>
  <div class="form-row" id="status-audio-upload" hidden><label for="status-audio-file">Faili la Audio</label><input id="status-audio-file" type="file" accept="audio/*"><small class="muted" id="status-audio-name">Hakuna audio iliyochaguliwa.</small></div>
  <div class="form-row" id="status-media-upload" hidden><label for="status-media-file">Picha au Video</label><input id="status-media-file" type="file" accept="image/*,video/*"><small class="muted" id="status-media-name">Hakuna picha/video iliyochaguliwa.</small></div>
  <div class="form-row" id="status-record-controls" hidden><label>Rekodi sauti moja kwa moja</label><div class="status-record-row"><button type="button" class="btn btn-soft" id="status-record-start">● Anza kurekodi</button><button type="button" class="btn" id="status-record-stop" disabled>■ Simamisha</button></div><small class="muted" id="status-record-state">Ruhusu microphone unapoombwa na browser.</small><audio id="status-record-preview" controls hidden></audio></div>
- <div class="form-row"><label for="status-audience">Nani aione?</label><select id="status-audience"><option value="contacts">My Contacts (kwa sasa Followers)</option><option value="followers">Followers</option><option value="everyone">Public</option><option value="only_me">Only me</option></select></div>
- <div class="form-row"><label for="status-expiry">Muda wa Status</label><select id="status-expiry"><option value="24">Saa 24</option><option value="36">Saa 36</option><option value="48">Saa 48</option><option value="60">Saa 60</option><option value="72">Saa 72</option></select></div>
- <p class="small muted">Picha, video na sauti zitawekwa kwenye private Supabase Storage. Media inaonekana kulingana na ruhusa za Status.</p>`;
- showModal('Weka Status',body,'Publish Status',async()=>{
-   const type=$('#status-type').value, text=$('#status-text').value.trim(), audioFile=$('#status-audio-file').files[0], mediaFile=$('#status-media-file').files[0];
+ <div class="form-row"><label for="status-audience">Nani aione?</label><select id="status-audience"><option value="everyone">Everyone</option><option value="followers">Followers / My Contacts</option><option value="only_me">Only me</option></select></div>
+ ${isStory?'<p class="small muted">Story huisha baada ya saa 24.</p>':`<div class="form-row"><label for="status-expiry">Muda wa Status</label><select id="status-expiry"><option value="24">Saa 24</option><option value="36">Saa 36</option><option value="48">Saa 48</option><option value="60">Saa 60</option><option value="72">Saa 72</option></select></div>`}
+ <p class="small muted">Picha, video na sauti hupakiwa kwenye private Supabase Storage. Ruhusa za akaunti hudhibiti nani anaweza kuziona.</p>`;
+ showModal(isStory?'Tengeneza Story':'Weka Status',body,isStory?'Publish Story':'Publish Status',async()=>{
+   const type=$('#status-type')?.value||'text';
+   const text=$('#status-text')?.value.trim()||'';
+   const audioFile=$('#status-audio-file')?.files?.[0]||null;
+   const mediaFile=$('#status-media-file')?.files?.[0]||null;
+   if(type==='text'&&!text){toast(`Andika ujumbe wa ${isStory?'Story':'Status'} kwanza.`);return false;}
    if(type==='audio'&&!audioFile){toast('Chagua faili la audio kwanza.');return false;}
    if(type==='media-audio'&&(!mediaFile||!audioFile)){toast('Chagua picha/video pamoja na faili la audio.');return false;}
    if(type==='record'&&!recordedBlob){toast('Rekodi sauti na uisimamishe kabla ya kuchapisha.');return false;}
-   if(type==='text'&&!text){toast('Andika ujumbe wa Status kwanza.');return false;}
-   const btn=$('#modal-submit');btn.disabled=true;btn.textContent='Inachapisha...';
+   if(audioFile&&!audioFile.type.startsWith('audio/')){toast('Chagua faili la audio lenye format sahihi.');return false;}
+   if(mediaFile&&!(/^(image|video)\//i.test(mediaFile.type))){toast('Chagua picha au video pekee.');return false;}
+   const limitFor=file=>file.type.startsWith('image/')?50*1024*1024:file.type.startsWith('video/')?1024*1024*1024:1024*1024*1024;
+   for(const file of [audioFile,mediaFile].filter(Boolean)){
+     if(file.size>limitFor(file)){toast(`${file.name} imezidi kikomo cha ${file.type.startsWith('image/')?'50 MB':'1 GB'}.`);return false;}
+   }
+   if(!window.IMMA_DATA){toast('Muunganisho wa IMMA haujapatikana. Refresh ukurasa.');return false;}
+   const btn=$('#modal-submit');if(btn){btn.disabled=true;btn.textContent='Inachapisha...';}
    try{
      let mediaPath=null,audioPath=null;
      if(type==='audio')audioPath=await window.IMMA_DATA.uploadStatusAsset(audioFile);
-     if(type==='media-audio'){mediaPath=await window.IMMA_DATA.uploadStatusAsset(mediaFile);audioPath=await window.IMMA_DATA.uploadStatusAsset(audioFile);}
-     if(type==='record'){const file=new File([recordedBlob],`status-record-${Date.now()}.webm`,{type:recordedBlob.type||'audio/webm'});audioPath=await window.IMMA_DATA.uploadStatusAsset(file);}
-     const hours=Number($('#status-expiry').value), expiresAt=new Date(Date.now()+hours*3600000).toISOString();
-     await window.IMMA_DATA.publishStatus({body:text||null,statusType:type,mediaPath,audioPath,audience:$('#status-audience').value,expiresAt});
-     toast(`Status imechapishwa Supabase; itaisha baada ya saa ${hours}.`);activeSection='status';setTab('updates');await loadRemoteStatuses();return true;
-   }catch(err){console.error(err);toast('Status haikuchapishwa: '+(err.message||'Hitilafu'));return false;}
-   finally{if($('#modal-submit')){btn.disabled=false;btn.textContent='Publish Status';}}
+     if(type==='media-audio'){
+       mediaPath=await window.IMMA_DATA.uploadStatusAsset(mediaFile);
+       audioPath=await window.IMMA_DATA.uploadStatusAsset(audioFile);
+     }
+     if(type==='record'){
+       const recordedType=recordedBlob.type?.startsWith('audio/mp4')?'audio/mp4':'audio/webm';
+       const file=new File([recordedBlob],`${isStory?'story':'status'}-record-${Date.now()}.${recordedType==='audio/mp4'?'m4a':'webm'}`,{type:recordedType});
+       audioPath=await window.IMMA_DATA.uploadStatusAsset(file);
+     }
+     const hours=isStory?24:Number($('#status-expiry')?.value||24);
+     const expiresAt=new Date(Date.now()+hours*3600000).toISOString();
+     const payload={body:text||null,statusType:type,mediaPath,audioPath,audience:$('#status-audience').value,expiresAt};
+     if(isStory){await window.IMMA_DATA.publishStory(payload);toast('Story imechapishwa kwenye IMMA; itaisha baada ya saa 24.');setTab('story');await loadRemoteStories();}
+     else{await window.IMMA_DATA.publishStatus(payload);toast(`Status imechapishwa Supabase; itaisha baada ya saa ${hours}.`);activeSection='status';setTab('updates');await loadRemoteStatuses();}
+     return true;
+   }catch(err){console.error(err);toast(`${isStory?'Story':'Status'} haikuchapishwa: `+(err.message||'Hitilafu'));return false;}
+   finally{const active=$('#modal-submit');if(active){active.disabled=false;active.textContent=isStory?'Publish Story':'Publish Status';}}
+ },cleanup);
+ const modalRoot=$('#modal-root');
+ const syncFields=(type)=>{
+   $('#status-type').value=type;
+   $('#status-audio-upload').hidden=!(type==='audio'||type==='media-audio');
+   $('#status-media-upload').hidden=type!=='media-audio';
+   $('#status-record-controls').hidden=type!=='record';
+   $$('[data-status-mode]',modalRoot).forEach(button=>{
+     const active=button.dataset.statusMode===type;
+     button.classList.toggle('active',active);
+     button.setAttribute('aria-pressed',String(active));
+   });
+ };
+ $('.status-mode-grid',modalRoot).addEventListener('click',e=>{
+   const button=e.target.closest('[data-status-mode]');
+   if(button){e.preventDefault();syncFields(button.dataset.statusMode);}
  });
- const typeSelect=$('#status-type');
- const syncFields=(t)=>{typeSelect.value=t;$('#status-audio-upload').hidden=!(t==='audio'||t==='media-audio');$('#status-media-upload').hidden=t!=='media-audio';$('#status-record-controls').hidden=t!=='record';$$('[data-status-mode]').forEach(b=>{const active=b.dataset.statusMode===t;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));});};
- $$('[data-status-mode]').forEach(b=>b.addEventListener('click',()=>syncFields(b.dataset.statusMode)));syncFields('text');
- $('#status-audio-file').addEventListener('change',e=>$('#status-audio-name').textContent=e.target.files[0]?.name||'Hakuna audio iliyochaguliwa.');
- $('#status-media-file').addEventListener('change',e=>$('#status-media-name').textContent=e.target.files[0]?.name||'Hakuna picha/video iliyochaguliwa.');
- $('#status-record-start').addEventListener('click',async()=>{if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){$('#status-record-state').textContent='Browser hii haitumii kurekodi sauti. Tumia Chrome/Edge ya kisasa kupitia localhost.';return;}try{stream=await navigator.mediaDevices.getUserMedia({audio:true});chunks=[];recorder=new MediaRecorder(stream);recorder.ondataavailable=e=>{if(e.data.size)chunks.push(e.data);};recorder.onstop=()=>{recordedBlob=new Blob(chunks,{type:recorder.mimeType||'audio/webm'});if(recordedUrl)URL.revokeObjectURL(recordedUrl);recordedUrl=URL.createObjectURL(recordedBlob);const preview=$('#status-record-preview');preview.src=recordedUrl;preview.hidden=false;stream?.getTracks().forEach(t=>t.stop());stream=null;$('#status-record-start').disabled=false;$('#status-record-stop').disabled=true;$('#status-record-state').textContent='Recording imekamilika. Unaweza kuisikiliza kabla ya kuchapisha.';};recorder.start();$('#status-record-start').disabled=true;$('#status-record-stop').disabled=false;$('#status-record-state').textContent='Inarekodi...';}catch(err){$('#status-record-state').textContent=err?.name==='NotAllowedError'?'Ruhusu microphone kwenye browser kisha ujaribu tena.':'Imeshindikana kufungua microphone.';}});
- $('#status-record-stop').addEventListener('click',()=>{if(recorder&&recorder.state!=='inactive')recorder.stop();});
+ $('#status-audio-file',modalRoot).addEventListener('change',e=>$('#status-audio-name').textContent=e.target.files?.[0]?.name||'Hakuna audio iliyochaguliwa.');
+ $('#status-media-file',modalRoot).addEventListener('change',e=>$('#status-media-name').textContent=e.target.files?.[0]?.name||'Hakuna picha/video iliyochaguliwa.');
+ $('#status-record-start',modalRoot).addEventListener('click',async e=>{
+   e.preventDefault();
+   const stateText=$('#status-record-state');
+   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){stateText.textContent='Browser au kifaa hiki hakiruhusu kurekodi sauti. Tumia Chrome ya kisasa kupitia HTTPS.';return;}
+   try{
+     stream=await navigator.mediaDevices.getUserMedia({audio:true});
+     if(closed){releaseStream();return;}
+     chunks=[];
+     const mimeCandidates=['audio/webm;codecs=opus','audio/webm','audio/mp4'];
+     const mimeType=mimeCandidates.find(type=>MediaRecorder.isTypeSupported?.(type));
+     recorder=mimeType?new MediaRecorder(stream,{mimeType}):new MediaRecorder(stream);
+     recorder.ondataavailable=event=>{if(event.data?.size)chunks.push(event.data);};
+     recorder.onerror=()=>{stateText.textContent='Recording imepata hitilafu. Jaribu tena.';releaseStream();};
+     recorder.onstop=()=>{
+       releaseStream();
+       if(closed)return;
+       recordedBlob=new Blob(chunks,{type:recorder?.mimeType||chunks[0]?.type||'audio/webm'});
+       if(recordedUrl)URL.revokeObjectURL(recordedUrl);
+       recordedUrl=URL.createObjectURL(recordedBlob);
+       const preview=$('#status-record-preview');preview.src=recordedUrl;preview.hidden=false;
+       $('#status-record-start').disabled=false;$('#status-record-stop').disabled=true;
+       stateText.textContent='Recording imekamilika. Sikiliza kabla ya kuchapisha.';
+     };
+     recorder.start(250);
+     $('#status-record-start').disabled=true;$('#status-record-stop').disabled=false;
+     stateText.textContent='Inarekodi...';
+   }catch(err){
+     releaseStream();
+     stateText.textContent=err?.name==='NotAllowedError'?'Ruhusu microphone kwenye browser kisha ujaribu tena.':'Imeshindikana kufungua microphone.';
+   }
+ });
+ $('#status-record-stop',modalRoot).addEventListener('click',e=>{e.preventDefault();if(recorder&&recorder.state!=='inactive')recorder.stop();});
 }
+function openStatusComposer(){openMediaPostComposer('status');}
+function openStoryComposer(){openMediaPostComposer('story');}
+
 async function loadRemoteStatuses(){if(!window.IMMA_DATA)return;try{const rows=await window.IMMA_DATA.listStatuses();state.statuses=rows.map(r=>({id:r.id,remote:true,type:r.status_type||'text',text:r.body||'',audience:r.audience,createdAt:new Date(r.created_at).getTime(),expiresAt:new Date(r.expires_at).getTime(),mediaUrl:r.media_url||'',audioUrl:r.audio_url||'',mediaName:r.media_path?.split('/').pop()||'',audioName:r.audio_path?.split('/').pop()||''}));if(activeTab==='updates'&&activeSection==='status')render();if(remoteStatusesChannel)window.IMMA_DATA.removeChannel(remoteStatusesChannel);remoteStatusesChannel=window.IMMA_DATA.subscribeStatuses(()=>loadRemoteStatuses());}catch(err){console.error(err);toast('Imeshindikana kupakia Status kutoka Supabase: '+err.message);}}
-function openNewPost(kind='update'){if(kind==='status'){openStatusComposer();return;}showModal(kind==='story'?'Create Story':'Create Update',`<div class="form-row"><label>Andika ujumbe au maelezo</label><textarea id="post-text" placeholder="Ungependa kushiriki nini?"></textarea></div><div class="form-row"><label>Audience</label><select id="post-audience"><option>Everyone</option><option>Followers</option><option>Contacts</option><option>Selected people</option><option>Only me</option></select></div><p class="small muted">Media upload na secure publishing vitaunganishwa kwenye production backend.</p>`,'Publish',()=>{const text=$('#post-text').value.trim();if(!text){toast('Tafadhali andika maudhui kwanza.');return false;}state.posts.unshift({id:'p'+Date.now(),name:'Isack',initial:'IM',time:'Sasa hivi',text,likes:0,comments:0});persist();toast(`${kind==='story'?'Story':'Update'} imehifadhiwa kwenye demo.`);if(kind==='story')setTab('story');else setTab('updates');});}
+
+async function loadRemoteStories(){
+ if(!window.IMMA_DATA)return;
+ try{
+   const rows=await window.IMMA_DATA.listStories();
+   remoteStories=rows;
+   if(activeTab==='story')render();
+   if(remoteStoriesChannel)window.IMMA_DATA.removeChannel(remoteStoriesChannel);
+   remoteStoriesChannel=window.IMMA_DATA.subscribeStories(()=>loadRemoteStories());
+ }catch(err){console.error(err);toast('Imeshindikana kupakia Story kutoka Supabase: '+(err.message||''));}
+}
+
+function openNewPost(kind='update'){if(kind==='status'){openStatusComposer();return;}if(kind==='story'){openStoryComposer();return;}showModal('Create Update',`<div class="form-row"><label>Andika ujumbe au maelezo</label><textarea id="post-text" placeholder="Ungependa kushiriki nini?"></textarea></div><div class="form-row"><label>Audience</label><select id="post-audience"><option>Everyone</option><option>Followers</option><option>Contacts</option><option>Selected people</option><option>Only me</option></select></div><p class="small muted">Update ya maandishi itaunganishwa na feed backend kwenye hatua inayofuata.</p>`,'Publish',()=>{const text=$('#post-text').value.trim();if(!text){toast('Tafadhali andika maudhui kwanza.');return false;}state.posts.unshift({id:'p'+Date.now(),name:'Isack',initial:'IM',time:'Sasa hivi',text,likes:0,comments:0});persist();toast('Update imehifadhiwa kwenye demo.');setTab('updates');});}
 async function openAccountProfile(){
  const client=window.IMMA_AUTH?.getClient?.();
  if(!client){toast('Supabase haijaunganishwa. Refresh ukurasa ujaribu tena.');return;}
  const {data:userData,error:userError}=await client.auth.getUser();
  if(userError||!userData?.user){toast('Imeshindikana kupata akaunti yako. Ingia tena.');return;}
  const user=userData.user;
- const {data:profile,error}=await client.from('profiles').select('id,username,display_name,avatar_url,created_at,updated_at').eq('id',user.id).maybeSingle();
- if(error){showModal('Wasifu wangu',`<p class="muted">Imeshindikana kusoma wasifu kutoka Supabase.</p><p class="small">${esc(error.message)}</p><p class="small muted">Hakikisha jedwali <b>public.profiles</b> na RLS policies zake zipo.</p>`,'Funga');return;}
+ const {data:profile,error}=await client.from('profiles')
+   .select('id,username,display_name,avatar_url,created_at,updated_at')
+   .eq('id',user.id).maybeSingle();
+ if(error){
+   showModal('Wasifu wangu',`<p class="muted">Imeshindikana kusoma wasifu kutoka Supabase.</p><p class="small">${esc(error.message)}</p><p class="small muted">Hakikisha jedwali <b>public.profiles</b> na RLS policies zake zipo.</p>`,'Funga');
+   return;
+ }
  const displayName=profile?.display_name||user.user_metadata?.display_name||user.email?.split('@')[0]||'';
  const username=profile?.username||'';
  const verified=!!user.email_confirmed_at;
- showModal('Wasifu wangu',`<div class="profile-account-card"><div class="avatar avatar-me">${esc((displayName||user.email||'IM').slice(0,2).toUpperCase())}</div><div><b>${esc(displayName||'IMMA User')}</b><small>${esc(user.email||'')}</small><span class="pill ${verified?'green':'orange'}">${verified?'Email imethibitishwa':'Email haijathibitishwa'}</span></div></div><div class="form-row"><label for="profile-display-name">Jina la kuonyesha</label><input id="profile-display-name" maxlength="60" value="${esc(displayName)}" placeholder="Jina lako" autocomplete="name"></div><div class="form-row"><label for="profile-username">Username (si lazima)</label><input id="profile-username" maxlength="30" value="${esc(username)}" placeholder="mf. isack" autocomplete="username"><small class="muted">Tumia herufi, namba na underscore pekee; bila @.</small></div><div class="form-row"><label>Email ya akaunti</label><input value="${esc(user.email||'')}" disabled></div><p id="profile-save-message" class="small muted" role="status">${profile?'Wasifu wako unasomwa kutoka Supabase.':'Wasifu haujapatikana. Hakikisha trigger ya profiles imewashwa.'}</p>`,'Hifadhi wasifu',()=>{
-   const name=$('#profile-display-name').value.trim();
-   const handle=$('#profile-username').value.trim().toLowerCase();
+ showModal('Wasifu wangu',`<div class="profile-account-card"><div class="avatar avatar-me">${esc((displayName||user.email||'IM').slice(0,2).toUpperCase())}</div><div><b>${esc(displayName||'IMMA User')}</b><small>${esc(user.email||'')}</small><span class="pill ${verified?'green':'orange'}">${verified?'Email imethibitishwa':'Email haijathibitishwa'}</span></div></div><div class="form-row"><label for="profile-display-name">Jina la kuonyesha</label><input id="profile-display-name" maxlength="60" value="${esc(displayName)}" placeholder="Jina lako" autocomplete="name"></div><div class="form-row"><label for="profile-username">Username (si lazima)</label><input id="profile-username" maxlength="30" value="${esc(username)}" placeholder="mf. isack" autocomplete="username"><small class="muted">Tumia herufi ndogo za Kiingereza, namba na underscore pekee; herufi 3–30; bila @.</small></div><div class="form-row"><label>Email ya akaunti</label><input value="${esc(user.email||'')}" disabled></div><p id="profile-save-message" class="small muted" role="status">${profile?'Wasifu wako unasomwa kutoka Supabase.':'Wasifu haujapatikana bado. Ukihifadhi, IMMA itajaribu kuutengeneza kwa akaunti hii.'}</p>`,'Hifadhi wasifu',async()=>{
+   const name=$('#profile-display-name')?.value.trim()||'';
+   const handle=$('#profile-username')?.value.trim().toLowerCase()||'';
    const msg=$('#profile-save-message');
-   if(!name){msg.textContent='Tafadhali weka jina lako.';return false;}
-   if(handle&&!/^[a-z0-9_]{3,30}$/.test(handle)){msg.textContent='Username iwe na herufi ndogo, namba au underscore 3–30.';return false;}
-   const btn=$('#modal-submit');btn.disabled=true;msg.textContent='Inahifadhi wasifu...';
-   (async()=>{
-     try{
-       if(!profile){throw new Error('Profile row haipo. Trigger ya public.profiles haijatengeneza rekodi ya akaunti hii.');}
-       const {error:saveError}=await client.from('profiles').update({display_name:name,username:handle||null,updated_at:new Date().toISOString()}).eq('id',user.id);
-       if(saveError)throw saveError;
-       const {error:metaError}=await client.auth.updateUser({data:{display_name:name}});
-       if(metaError)throw metaError;
-       const mini=document.querySelector('.profile-mini');if(mini){const b=mini.querySelector('b');if(b)b.textContent=name;}
-       const avatar=document.querySelector('.profile-mini .avatar');if(avatar)avatar.textContent=name.slice(0,2).toUpperCase();
-       msg.textContent='Wasifu umehifadhiwa kwenye Supabase.';toast('Wasifu umehifadhiwa.');
-       setTimeout(()=>{$('#modal-root').innerHTML='';},700);
-     }catch(err){msg.textContent='Imeshindikana kuhifadhi: '+(err?.message||'Hitilafu');}
-     finally{if($('#modal-submit'))$('#modal-submit').disabled=false;}
-   })();
-   return false;
+   const btn=$('#modal-submit');
+   if(!name){if(msg)msg.textContent='Tafadhali weka jina lako.';return false;}
+   if(handle&&!/^[a-z0-9_]{3,30}$/.test(handle)){
+     if(msg)msg.textContent='Username iwe na herufi ndogo za Kiingereza, namba au underscore 3–30.';
+     return false;
+   }
+   if(btn){btn.disabled=true;btn.textContent='Inahifadhi...';}
+   if(msg)msg.textContent='Inahifadhi wasifu kwenye Supabase...';
+   try{
+     const values={display_name:name,username:handle||null,updated_at:new Date().toISOString()};
+     let savedProfile=null;
+     let saveError=null;
+     if(profile){
+       const result=await client.from('profiles').update(values)
+         .eq('id',user.id).select('id,username,display_name').maybeSingle();
+       savedProfile=result.data;saveError=result.error;
+     }else{
+       const result=await client.from('profiles').insert({id:user.id,...values})
+         .select('id,username,display_name').maybeSingle();
+       savedProfile=result.data;saveError=result.error;
+     }
+     if(saveError){
+       if(saveError.code==='23505'||/duplicate key|already exists|unique constraint/i.test(saveError.message||'')){
+         throw new Error('Username hii tayari inatumiwa na akaunti nyingine. Chagua username tofauti.');
+       }
+       throw saveError;
+     }
+     if(!savedProfile){
+       throw new Error('Supabase haikurudisha wasifu uliobadilishwa. Inawezekana UPDATE/INSERT policy ya public.profiles haijaruhusu mabadiliko, au row haipo.');
+     }
+     let metadataWarning='';
+     const {error:metaError}=await client.auth.updateUser({data:{display_name:name}});
+     if(metaError)metadataWarning=' Jina la Auth halikusasishwa, lakini wasifu umehifadhiwa.';
+     const mini=document.querySelector('.profile-mini');
+     if(mini){const b=mini.querySelector('b');if(b)b.textContent=name;}
+     const avatar=document.querySelector('.profile-mini .avatar');
+     if(avatar)avatar.textContent=name.slice(0,2).toUpperCase();
+     if(msg)msg.textContent=`Wasifu umehifadhiwa. Username: ${savedProfile.username?'@'+savedProfile.username:'haijawekwa'}.${metadataWarning}`;
+     toast(metadataWarning?'Wasifu umehifadhiwa; metadata ya jina ina tahadhari.':'Wasifu umehifadhiwa Supabase.');
+     return true;
+   }catch(err){
+     const message=err?.message||'Hitilafu isiyojulikana';
+     if(msg)msg.textContent='Imeshindikana kuhifadhi: '+message;
+     toast('Wasifu haujahifadhiwa: '+message);
+     return false;
+   }finally{
+     const activeBtn=$('#modal-submit');
+     if(activeBtn){activeBtn.disabled=false;activeBtn.textContent='Hifadhi wasifu';}
+   }
  });
 }
-
 function action(action,el){const name=el.dataset.name||'',id=el.dataset.id;switch(action){case'help-guide':openUserGuide();break;case'new-post':openNewPost('update');break;case'new-status':openNewPost('status');break;case'new-story':openNewPost('story');break;case'view-status':toast(`Status ya ${name} — demo preview.`);break;case'like':{const p=state.posts.find(x=>x.id===id);if(p){p.likes++;persist();render();toast('Ume-like update.');}break;}case'comment':showModal('Comment',`<div class="form-row"><label>Andika comment</label><textarea id="comment-text"></textarea></div>`,'Send',()=>{const p=state.posts.find(x=>x.id===id);if(p){p.comments++;persist();render();toast('Comment imeongezwa kwenye demo.');}});break;case'share':toast('Share link itapatikana baada ya backend integration.');break;case'save':toast('Imeongezwa kwenye Saved (demo).');break;case'join-community':toast(`Ombi la kujiunga na ${name} limerekodiwa kwenye demo.`);break;case'new-chat':showModal('Anzisha mazungumzo','<div class="form-row"><label>Tafuta username au jina</label><input id="new-chat-name" placeholder="Andika angalau herufi 2"></div><div id="user-search-results" class="small muted">Tafuta akaunti iliyojisajili IMMA.</div>','',()=>false);break;case'new-group':showModal('Tengeneza group','<div class="form-row"><label>Jina la group</label><input id="group-title" maxlength="80" placeholder="Mfano: Familia"></div><div class="form-row"><label>User IDs za washiriki (tenganisha kwa koma)</label><textarea id="group-members" placeholder="UUID ya mtumiaji wa kwanza, UUID ya pili..."></textarea><small class="muted">Kwa sasa ongeza UUID za akaunti zilizosajiliwa. Owner ataongezwa moja kwa moja.</small></div>','Create group',async()=>{try{const title=$('#group-title').value.trim();const ids=$('#group-members').value.split(',').map(x=>x.trim()).filter(Boolean);if(!title){toast('Weka jina la group.');return false;}const g=await window.IMMA_DATA.createChat({title,type:'group',memberIds:ids});toast('Group limeundwa Supabase.');await loadRemoteChats();activeChat=g.id;await loadRemoteMessages(g.id);return true;}catch(err){toast('Group halikuundwa: '+err.message);return false;}});break;case'attach':$('#chat-file')?.click();break;case'msg-reply':{const c=state.chats.find(x=>x.id===activeChat),m=c?.messages[Number(el.dataset.index)];if(m){replyDraft={text:m.text||m.attachment?.name||'Voice note',index:Number(el.dataset.index),id:m.id||null};render();$('#message-input')?.focus();}break;}case'cancel-reply':replyDraft=null;render();break;case'msg-forward':{const c=state.chats.find(x=>x.id===activeChat),m=c?.messages[Number(el.dataset.index)];if(!m)break;showModal('Sambaza ujumbe',`<div class="form-row"><label>Chagua mazungumzo</label><select id="forward-chat">${state.chats.filter(x=>x.id!==activeChat).map(x=>`<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></div>`,'Sambaza',()=>{const target=state.chats.find(x=>x.id===$('#forward-chat').value);if(!target)return false;target.messages.push({...m,mine:true,id:'m'+Date.now(),forwarded:true,time:new Date().toLocaleTimeString('sw-TZ',{hour:'2-digit',minute:'2-digit'})});target.preview='↗ Ujumbe uliosambazwa';target.time='Sasa';persist();toast('Ujumbe umesambazwa kwenye demo.');});break;}case'msg-edit':{const c=state.chats.find(x=>x.id===activeChat),i=Number(el.dataset.index),m=c?.messages[i];if(!m||!m.mine||!m.text)break;showModal('Hariri ujumbe',`<div class="form-row"><label>Ujumbe</label><textarea id="edit-message-text">${esc(m.text)}</textarea></div>`,'Hifadhi',()=>{const value=$('#edit-message-text').value.trim();if(!value)return false;if(m.remote){window.IMMA_DATA.editMessage(m.id,value).then(()=>loadRemoteMessages(activeChat)).catch(err=>toast('Imeshindikana kuhariri: '+err.message));}else{m.text=value;m.edited=true;c.preview=value;persist();render();}toast('Ujumbe umehaririwa.');});break;}case'msg-delete':{const c=state.chats.find(x=>x.id===activeChat),i=Number(el.dataset.index),m=c?.messages[i];if(!m||!m.mine)break;showModal('Futa ujumbe','<p>Una uhakika unataka kufuta ujumbe huu kwenye demo hii?</p>','Futa',()=>{if(m.remote){window.IMMA_DATA.deleteMessage(m.id).then(()=>loadRemoteMessages(activeChat)).catch(err=>toast('Imeshindikana kufuta: '+err.message));}else{c.messages.splice(i,1);c.preview=c.messages.at(-1)?.text||'Hakuna ujumbe';persist();render();}toast('Ujumbe umefutwa.');});break;}case'chat-ai':toast('AI itaongezwa kwenye awamu ijayo.');break;case'start-voice':startVoiceNote();break;case'stop-voice':stopVoiceNote(true);break;case'cancel-voice':stopVoiceNote(false);break;case'voice-call':case'call-again':case'group-voice':case'start-call':startCall('voice',name);break;case'video-call':case'video-again':case'group-video':startCall('video',name);break;case'clear-calls':state.calls=[];persist();render();break;case'creator-dashboard':showCreatorDashboard();break;case'business-marketplace':toast('Marketplace imeahirishwa kwenye V17.');break;case'payments':toast('Malipo yameahirishwa kwenye V17.');break;case'refresh-payments':loadPaymentHistory();break;case'new-product':showModal('Add product','<div class="form-row"><label>Product name</label><input id="product-name" placeholder="Product name"></div><div class="form-row"><label>Price (TSh)</label><input id="product-price" type="number" min="1" placeholder="45000"></div><div class="form-row"><label>Seller / shop</label><input id="product-seller" placeholder="Shop name"></div>','Save product',()=>{const n=$('#product-name').value.trim(),p=Number($('#product-price').value),seller=$('#product-seller').value.trim()||'My Shop';if(!n||!Number.isFinite(p)||p<1){toast('Weka jina na bei sahihi.');return false;}state.products.unshift({id:'pr'+Date.now(),name:n,price:p,emoji:'📦',seller});persist();renderCommerce();toast('Bidhaa imeongezwa kwenye demo.');});break;case'choose-plan':openPaymentCheckout(name);break;case'follow':toast(`Unafuatilia ${name} (demo).`);break;case'ai-tool':showModal(name,`<p>Workspace ya ${esc(name)} imepangwa kwenye IMMA. Utekelezaji wa AI utahitaji provider API, ruhusa na credit metering.</p><div class="form-row"><label>Maelezo ya kazi</label><textarea id="tool-task" placeholder="Eleza unachotaka kufanya..."></textarea></div>`,'Save task',()=>{const t=$('#tool-task').value.trim();if(t)toast('Task imehifadhiwa kwa demo.');});break;case'profile':openAccountProfile();break;case'settings':showModal('Settings','<p>Appearance, privacy, notifications, security, language, storage na device settings.</p><div class="form-row"><label>Theme</label><select><option>Dark · Neon Purple/Pink</option><option>Light</option><option>Custom</option></select></div>');break;case'notifications':showModal('Notifications','<p>Notifications za Messages, Calls, Groups, Updates, Story, AI na Security. Lock-screen content imefichwa kwa chaguo-msingi.</p>');break;case'search':showModal('Global Search','<div class="form-row"><label>Tafuta IMMA</label><input placeholder="People, chats, posts, products..."></div><p class="small muted">Matokeo yatafuata privacy permissions za kila mtumiaji.</p>');break;case'chat-info':showModal('Chat information','<p>Chat settings, media, members, disappearing messages, encryption status na privacy controls.</p>');break;case'post-more':showModal('Update options','<p>Report, hide, copy link, edit or delete options zitadhibitiwa na ownership na permissions.</p>');break;default:break;}}
 async function startVoiceNote(){
   if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){toast('Browser hii haitumii voice recording. Jaribu Edge au Chrome ya kisasa.');return;}
