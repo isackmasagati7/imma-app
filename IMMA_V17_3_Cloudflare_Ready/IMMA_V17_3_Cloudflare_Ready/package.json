@@ -1,0 +1,13 @@
+{
+  "name": "imma-app",
+  "private": true,
+  "version": "17.3.0",
+  "description": "IMMA web app deployed as Cloudflare Workers Static Assets",
+  "scripts": {
+    "deploy": "wrangler deploy",
+    "dev": "wrangler dev"
+  },
+  "devDependencies": {
+    "wrangler": "^4.102.0"
+  }
+}
